@@ -4,7 +4,7 @@ import numpy as np
 from ultralytics import YOLO
 
 class MatchDetector:
-    def __init__(self, model_path: str = "yolo11n.pt"):
+    def __init__(self, model_path: str = "yolo11s.pt"):
 #    YOLO modelini yükler. ilk çalıştırmada model ağırlıkları otomatik indirilir.
 #  COCO veri setinde: 0--> person (oyuncu / hakem / kaleci)
 # 32 --> sports ball (futbol topu)
@@ -123,6 +123,6 @@ if __name__ == "__main__":
     INPUT_VIDEO ="data/raw_videos/test_match.mp4"
     OUTPUT_VIDEO ="data/processed_videos/test_match_detected.mp4"
 
-    detector = MatchDetector(model_path="yolo11n.pt")
+    detector = MatchDetector(model_path="yolo11s.pt")
     detector.process_video(INPUT_VIDEO, OUTPUT_VIDEO)
 
