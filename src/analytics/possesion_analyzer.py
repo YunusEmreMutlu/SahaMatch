@@ -219,7 +219,7 @@ def run_possesion_pipeline(video_path: str, input_csv: str, output_video: str, o
         cap.release()
         raise RuntimeError(f"Video FPS Bilgisi geçersiz.")
     df = pd.read_csv(input_csv)
-    analyzer = PossesionAnalyzer(control_ratio = 0.85, max_unassigned_frames = 45)
+    analyzer = PossesionAnalyzer(control_ratio = 0.85, max_unassigned_frames = 45, fps=fps)
     frame_states, summary = analyzer.analyze(df)
 
     #Kare bazlı sahiplik verisini CSV'ye kaydet
