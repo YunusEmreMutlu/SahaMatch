@@ -10,6 +10,15 @@ import plotly.graph_objects as go
 import streamlit as st
 import hmac
 
+from src.jersey_designer.designer import (
+    COLLAR_STYLES,
+    PATTERNS,
+    PRESET_KITS,
+    JerseyConfig,
+    image_to_png_bytes,
+    render_kit_preview,
+)
+
 
 # Sayfa yapılandırması ve Özet stili
 
@@ -213,9 +222,9 @@ def get_browser_playable_video(video_path: str) -> tuple[str | None, bool]:
     """OpenCV'nin mp4v çıktısını tarayıcı uyumlu H.264 formatına dönüştürür ve önbelleğe alır. ffmpeg yoksa orijinal dosyayı döndürür."""
     src = Path(video_path)
     if not src.is_file():
-        if src.stem.endswith("_web"):
-            return str(src), True
         return None, False
+    if src.stem.endswith("_web"):
+        return str(src), True
 
     web_dir = src.parent / "_web_cache"
     web_path = web_dir / f"{src.stem}_h264.mp4"
@@ -420,7 +429,7 @@ tab_match, tab_players, tab_teams, tab_jersey = st.tabs([
 "🎬 Maç Analizi & Özet Klipler",
     "⭐ Oyuncu Overall Kartları",
     "📊 Takım İstatistikleri & Isı Haritası",
-    "👕 Forma Tasarımı (11. Hafta)",
+    "👕 Forma Tasarımı ",
 ])
 
 
@@ -796,9 +805,177 @@ with tab_teams:
 # SEKME 4: FORMA TASARIMI (11. HAFTA YER TUTUCU)
 # ===========================================================================
 with tab_jersey:
-    st.subheader("👕 Entegre Dijital Forma Tasarım Modülü")
-    st.info(
-        "Bu sekme **11. Hafta: Forma Tasarım Modülünün Geliştirilmesi** fazında aktif edilecektir. "
-        "Ana renk, ikincil renk, forma deseni (düz, dikey çubuklu, parçalı), takım adı, sırt numarası, "
-        "arma yükleme ve PNG dışa aktarma özellikleri doğrudan bu sekmeye entegre edilecektir."
+    st.subheader("👕 SahaMatch Dijital Forma Tasarım Stüdyosu")
+    st.caption(
+        "Takımınız için özel ön ve sırt forma tasarlayın, PNG olarak indirin veya analiz edilen takım profillerine kaydedin."
     )
+
+    # Başlangıç durum değerleri (şablon seçildiğinde renk/desen otomatik güncellenir)
+    kit_defaults = {
+        "kit_primary": "#0f172a",
+        "kit_secondary": "#22c55e",
+        "kit_accent": "#86efac",
+        "kit_text": "#ffffff",
+        "kit_pattern": "Dikey Çubuklu",
+        "kit_collar": "V Yaka",
+    }
+    for k_name, k_val in kit_defaults.items():
+        if k_name not in st.session_state:
+            st.session_state[k_name] = k_val
+
+    def _apply_kit_preset():
+        chosen = PRESET_KITS.get(st.session_state["kit_preset_select"])
+        if chosen:
+            st.session_state["kit_primary"] = chosen["primary_color"]
+            st.session_state["kit_secondary"] = chosen["secondary_color"]
+            st.session_state["kit_accent"] = chosen["accent_color"]
+            st.session_state["kit_text"] = chosen["text_color"]
+            st.session_state["kit_pattern"] = chosen["pattern"]
+            st.session_state["kit_collar"] = chosen["collar_style"]
+
+    ctrl_col, prev_col = st.columns([1.0, 1.35], gap="large")
+
+    with ctrl_col:
+        st.selectbox(
+            "🎨 Hazır Forma Şablonu",
+            options=list(PRESET_KITS.keys()),
+            key="kit_preset_select",
+            on_change=_apply_kit_preset,
+        )
+
+        st.markdown("**Renk Paleti**")
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            primary_color = st.color_picker("Ana", key="kit_primary")
+        with c2:
+            secondary_color = st.color_picker("İkincil", key="kit_secondary")
+        with c3:
+            accent_color = st.color_picker("Şerit", key="kit_accent")
+        with c4:
+            text_color = st.color_picker("Yazı", key="kit_text")
+
+        p_col1, p_col2 = st.columns(2)
+        with p_col1:
+            pattern = st.selectbox("Desen", options=PATTERNS, key="kit_pattern")
+        with p_col2:
+            collar_style = st.selectbox("Yaka Tipi", options=COLLAR_STYLES, key="kit_collar")
+
+        st.markdown("**Yazı & Numara**")
+        t_col1, t_col2 = st.columns([1.3, 1.0])
+        with t_col1:
+            team_name = st.text_input("Takım / Göğüs Adı", value="SAHAMATCH FC", max_chars=18)
+        with t_col2:
+            squad_number = st.number_input("Sırt Numarası", min_value=1, max_value=99, value=10, step=1)
+
+        player_name = st.text_input("Sırt Oyuncu Adı", value="KAPTAN", max_chars=15)
+
+        opt_col1, opt_col2 = st.columns(2)
+        with opt_col1:
+            show_front_number = st.checkbox("Göğüste numara göster", value=False)
+        with opt_col2:
+            transparent_bg = st.checkbox("Şeffaf arka plan (PNG)", value=False)
+
+        crest_file = st.file_uploader(
+            "🛡️ Takım Arması Yükle (Opsiyonel — PNG/JPG)",
+            type=["png", "jpg", "jpeg"],
+            key="kit_crest_uploader",
+        )
+        crest_bytes = crest_file.getvalue() if crest_file is not None else None
+
+    kit_cfg = JerseyConfig(
+        team_name=team_name,
+        player_name=player_name,
+        squad_number=int(squad_number),
+        primary_color=primary_color,
+        secondary_color=secondary_color,
+        accent_color=accent_color,
+        text_color=text_color,
+        pattern=pattern,
+        collar_style=collar_style,
+        show_front_number=show_front_number,
+        transparent_bg=transparent_bg,
+    )
+    try:
+        kit_image = render_kit_preview(kit_cfg, crest_bytes=crest_bytes)
+    except Exception:
+        st.warning("Yüklenen arma dosyası açılamadı veya bozuk. Varsayılan arma ile devam ediliyor.")
+        kit_image = render_kit_preview(kit_cfg, crest_bytes=None)
+    kit_png_bytes = image_to_png_bytes(kit_image)
+
+    with prev_col:
+        st.image(kit_image, caption=f"{team_name.upper()} — Ön & Sırt Forma Önizlemesi", use_container_width=True)
+
+        act1, act2, act3 = st.columns([1.1, 1.0, 1.1])
+        with act1:
+            safe_slug = "".join(ch if ch.isalnum() else "_" for ch in team_name.lower()).strip("_") or "forma"
+            st.download_button(
+                label="📥 PNG Olarak İndir",
+                data=kit_png_bytes,
+                file_name=f"sahamatch_{safe_slug}_{int(squad_number)}.png",
+                mime="image/png",
+                use_container_width=True,
+            )
+        with act2:
+            target_profile = st.selectbox(
+                "Profil Seçimi",
+                options=["Takım A", "Takım B"],
+                label_visibility="collapsed",
+                key="kit_target_team",
+            )
+        with act3:
+            if st.button("💾 Takım Profiline Ata", use_container_width=True):
+                st.session_state.setdefault("saved_team_kits", {})[target_profile] = {
+                    "config": kit_cfg.to_dict(),
+                    "png_bytes": kit_png_bytes,
+                }
+                if IS_DEMO_MODE:
+                    st.success(f"Forma tasarımı bu oturum için **{target_profile}** profiline atandı!")
+                else:
+                    jerseys_dir = out_base / "jerseys"
+                    jerseys_dir.mkdir(parents=True, exist_ok=True)
+                    team_key = "team_a" if target_profile == "Takım A" else "team_b"
+                    png_path = jerseys_dir / f"{team_key}_kit.png"
+                    with open(png_path, "wb") as pf:
+                        pf.write(kit_png_bytes)
+
+                    meta_path = jerseys_dir / "team_kits.json"
+                    saved_kits = load_json(str(meta_path)) if meta_path.is_file() else {}
+                    saved_kits[target_profile] = {
+                        **kit_cfg.to_dict(),
+                        "png_path": str(png_path),
+                    }
+                    with open(meta_path, "w", encoding="utf-8") as mf:
+                        json.dump(saved_kits, mf, ensure_ascii=False, indent=2)
+
+                    load_json.clear()
+                    st.success(f"Forma tasarımı **{target_profile}** profiline kalıcı olarak kaydedildi!")
+
+    # Kayıtlı Takım Formaları & Overall Profili
+    st.divider()
+    st.subheader("🏟️ Takım Profillerine Atanan Formalar")
+    jerseys_meta_path = out_base / "jerseys" / "team_kits.json"
+    disk_kits = load_json(str(jerseys_meta_path)) if jerseys_meta_path.is_file() else {}
+    session_kits = st.session_state.get("saved_team_kits", {})
+
+    prof_cols = st.columns(2, gap="large")
+    for idx, (t_label, t_id) in enumerate([("Takım A", "A"), ("Takım B", "B")]):
+        with prof_cols[idx]:
+            t_match = teams_df[teams_df["team_id"] == t_id] if not teams_df.empty else pd.DataFrame()
+            if not t_match.empty:
+                t_row = t_match.iloc[0]
+                st.markdown(
+                    f"**{t_label}** — Overall: **`{t_row['team_overall']:.1f}`** • Seviye: **`{t_row['matchmaking_tier']}`**"
+                )
+            else:
+                st.markdown(f"**{t_label}**")
+
+            if t_label in session_kits:
+                st.image(session_kits[t_label]["png_bytes"], use_container_width=True)
+                cfg_info = session_kits[t_label]["config"]
+                st.caption(f"{cfg_info['team_name']} • {cfg_info['pattern']} • {cfg_info['collar_style']}")
+            elif t_label in disk_kits and Path(disk_kits[t_label].get("png_path", "")).is_file():
+                st.image(disk_kits[t_label]["png_path"], use_container_width=True)
+                cfg_info = disk_kits[t_label]
+                st.caption(f"{cfg_info['team_name']} • {cfg_info['pattern']} • {cfg_info['collar_style']}")
+            else:
+                st.info(f"{t_label} için henüz forma atanmadı. Yukarıdan tasarlayıp 'Takım Profiline Ata' butonuna basabilirsiniz.")
