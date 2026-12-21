@@ -1,0 +1,126 @@
+{
+  "fps_estimated": 25.0,
+  "weights": {
+    "passing_score": 0.25,
+    "shooting_score": 0.2,
+    "goal_score": 0.2,
+    "possession_score": 0.15,
+    "activity_score": 0.2
+  },
+  "base_rating": 45.0,
+  "tier_thresholds": {
+    "Baslangic": "< 60.0",
+    "Orta": "60.0 - 74.9",
+    "Ileri": ">= 75.0"
+  },
+  "possession_coverage_pct": 6.0,
+  "evaluated_player_tracks": 364,
+  "teams": [
+    {
+      "team_id": "A",
+      "team_name": "Takım A",
+      "player_tracks_evaluated": 185,
+      "possession_pct_observed": 52.6,
+      "passes_confirmed": 0,
+      "passes_uncertain": 1,
+      "shots_confirmed": 1,
+      "shots_uncertain": 1,
+      "goals_confirmed": 0,
+      "goals_uncertain": 0,
+      "avg_passing_score": 0.1,
+      "avg_shooting_score": 0.7,
+      "avg_goal_score": 0.0,
+      "avg_possession_score": 1.7,
+      "avg_activity_score": 36.7,
+      "simple_mean_overall": 49.3,
+      "top5_overall": 56.7,
+      "team_overall": 52.1,
+      "matchmaking_tier": "Başlangıç"
+    },
+    {
+      "team_id": "B",
+      "team_name": "Takım B",
+      "player_tracks_evaluated": 179,
+      "possession_pct_observed": 47.4,
+      "passes_confirmed": 1,
+      "passes_uncertain": 5,
+      "shots_confirmed": 0,
+      "shots_uncertain": 1,
+      "goals_confirmed": 0,
+      "goals_uncertain": 0,
+      "avg_passing_score": 1.0,
+      "avg_shooting_score": 0.2,
+      "avg_goal_score": 0.0,
+      "avg_possession_score": 1.5,
+      "avg_activity_score": 38.3,
+      "simple_mean_overall": 49.5,
+      "top5_overall": 60.6,
+      "team_overall": 53.3,
+      "matchmaking_tier": "Başlangıç"
+    }
+  ],
+  "matchmaking": {
+    "team_a_overall": 52.1,
+    "team_b_overall": 53.3,
+    "overall_gap": 1.2,
+    "balance_assessment": "Dengeli eşleşme"
+  },
+  "top_players": [
+    {
+      "scene_id": 7,
+      "track_id": 3483,
+      "team_id": "B",
+      "active_seconds": 11.2,
+      "possession_seconds": 1.88,
+      "passes_confirmed": 1,
+      "shots_confirmed": 0,
+      "overall_rating": 65.9,
+      "rating_basis": "Yuksek (Olay + Kontrol)"
+    },
+    {
+      "scene_id": 24,
+      "track_id": 5742,
+      "team_id": "A",
+      "active_seconds": 13.72,
+      "possession_seconds": 0.52,
+      "passes_confirmed": 0,
+      "shots_confirmed": 1,
+      "overall_rating": 65.2,
+      "rating_basis": "Yuksek (Olay + Kontrol)"
+    },
+    {
+      "scene_id": 7,
+      "track_id": 3487,
+      "team_id": "B",
+      "active_seconds": 9.2,
+      "possession_seconds": 0.72,
+      "passes_confirmed": 0,
+      "shots_confirmed": 0,
+      "overall_rating": 62.8,
+      "rating_basis": "Orta (Kismi Aksiyon)"
+    },
+    {
+      "scene_id": 6,
+      "track_id": 2977,
+      "team_id": "B",
+      "active_seconds": 3.16,
+      "possession_seconds": 1.24,
+      "passes_confirmed": 0,
+      "shots_confirmed": 0,
+      "overall_rating": 62.3,
+      "rating_basis": "Orta (Kismi Aksiyon)"
+    },
+    {
+      "scene_id": 7,
+      "track_id": 3658,
+      "team_id": "B",
+      "active_seconds": 9.96,
+      "possession_seconds": 0.28,
+      "passes_confirmed": 0,
+      "shots_confirmed": 0,
+      "overall_rating": 58.2,
+      "rating_basis": "Orta (Kismi Aksiyon)"
+    }
+  ],
+  "disclaimer": "Kisa yayin kesitinde sahne kesimleri nedeniyle ID surekliligi kesintili oldugundan puanlar takip parcasi (scene_id, track_id) bazinda prototip olarak hesaplanmistir."
+}

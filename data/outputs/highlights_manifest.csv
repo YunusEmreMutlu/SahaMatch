@@ -1,0 +1,3 @@
+clip_index,start_s,end_s,duration_s,event_time_s,event_type,status,scene_id,team_id,player_id,event_ids,clip_file,written_frames
+1,135.76,142.26,6.5,139.76,ShotCandidate,candidate,24,A,5742,10,data/processed_videos/highlights/clip_01_shot_140s.mp4,163
+2,153.48,159.98,6.5,157.48,GoalCandidate,uncertain,26,Unknown,-1,12,data/processed_videos/highlights/clip_02_goal_157s.mp4,163

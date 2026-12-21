@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import hmac
 
 
 # Sayfa yapılandırması ve Özet stili
@@ -113,6 +114,56 @@ CUSTOM_CSS = """
 """
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
+def get_app_password() -> str | None:
+    """Streamlit Secrets içinde APP_PASSWORD tanımlıysa döndürür; yerelde yoksa None döner."""
+    try:
+        pw = st.secrets.get("APP_PASSWORD")
+        return str(pw) if pw else None
+    except Exception:
+        return None
+
+
+def enforce_password_gate() -> bool:
+    """
+    Şifre tanımlıysa giriş ekranı gösterir ve doğrulanmadan içeriği açmaz.
+    Dönüş: True -> Bulut/Demo modu (şifre aktif), False -> Yerel geliştirme modu.
+    """
+    expected_pw = get_app_password()
+    if not expected_pw:
+        return False
+
+    if st.session_state.get("authenticated", False):
+        return True
+
+    _, col_mid, _ = st.columns([1, 1.4, 1])
+    with col_mid:
+        st.markdown(
+            """
+            <div class="main-banner" style="text-align:center; margin-top:3rem;">
+                <h1>🔒 SahaMatch</h1>
+                <p>Bu demo arayüzü yalnızca davetli erişime açıktır.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.form("login_form"):
+            entered_pw = st.text_input(
+                "Erişim Şifresi",
+                type="password",
+                placeholder="Size iletilen şifreyi girin...",
+            )
+            submitted = st.form_submit_button("Giriş Yap", use_container_width=True)
+            if submitted:
+                if hmac.compare_digest(entered_pw, expected_pw):
+                    st.session_state["authenticated"] = True
+                    st.rerun()
+                else:
+                    st.error("Şifre hatalı. Lütfen tekrar deneyin.")
+    st.stop()
+
+
+IS_DEMO_MODE = enforce_password_gate()
+
 EVENT_LABELS_TR = {
     "PassCandidate": "Pas Adayı",
     "TurnoverCandidate": "Top Kaybı Adayı",
@@ -162,6 +213,8 @@ def get_browser_playable_video(video_path: str) -> tuple[str | None, bool]:
     """OpenCV'nin mp4v çıktısını tarayıcı uyumlu H.264 formatına dönüştürür ve önbelleğe alır. ffmpeg yoksa orijinal dosyayı döndürür."""
     src = Path(video_path)
     if not src.is_file():
+        if src.stem.endswith("_web"):
+            return str(src), True
         return None, False
 
     web_dir = src.parent / "_web_cache"
@@ -380,9 +433,9 @@ with tab_match:
     with col_vid:
         st.subheader("🎥 İşlenmiş Maç Videoları")
         video_options = {
-            "Ana Analiz Videosu (Takip + Takım + Top Kontrolü)": str(vid_base / "test_match_analytics.mp4"),
+            "Ana Analiz Videosu (Takip + Takım + Top Kontrolü)": str(vid_base / "test_match_analytics_web.mp4"),
             "Otomatik Maç Özeti (Birleşik Özet Video)": str(vid_base / "match_highlights.mp4"),
-            "2D Taktik Radar Prototipi": str(vid_base / "test_match_radar.mp4"),
+            "2D Taktik Radar Prototipi": str(vid_base / "test_match_radar_web.mp4"),
         }
         if uploaded_video is not None:
             video_options[f"Yüklenen Ham Video ({uploaded_video.name})"] = str(

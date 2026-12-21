@@ -1,7 +1,36 @@
+# Python, IDE & Gizli Ayarlar
 .venv/
 __pycache__/
-*.pt
-data/raw_videos/
-data/processed_videos/
-data/outputs/
+*.py[cod]
 .idea/
+.vscode/
+.streamlit/secrets.toml
+
+# Model agirliklari
+*.pt
+*.onnx
+*.engine
+
+# Ham videolar ve tum tarayici onbellekleri
+data/raw_videos/
+**/_web_cache/
+
+# Yalnizca arayuzun okudugu cikti dosyalari
+data/outputs/*
+!data/outputs/player_ratings.csv
+!data/outputs/team_ratings.csv
+!data/outputs/match_event_log.csv
+!data/outputs/analytics_possesion.csv
+!data/outputs/analytics_player_stats.csv
+!data/outputs/analytics_sprints.csv
+!data/outputs/highlights_manifest.csv
+!data/outputs/match_summary.json
+!data/outputs/analytics_heatmap.png
+
+# Yalnizca web boyutundaki demo videolar
+data/processed_videos/*
+!data/processed_videos/test_match_analytics_web.mp4
+!data/processed_videos/test_match_radar_web.mp4
+!data/processed_videos/match_highlights.mp4
+!data/processed_videos/highlights/
+!data/processed_videos/highlights/*.mp4

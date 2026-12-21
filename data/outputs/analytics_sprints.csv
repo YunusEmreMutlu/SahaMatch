@@ -1,0 +1,4 @@
+scene_id,track_id,team_role,frames_seen,measured_seconds,total_distance_m,max_speed_kmh,avg_speed_kmh
+3,1554,Takım A,23,0.88,2.0,33.1,8.3
+3,1537,Takım B,18,0.64,3.2,32.9,18.2
+3,1169,Takım A,24,0.92,1.5,26.3,6.0
