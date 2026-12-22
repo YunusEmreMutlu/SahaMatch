@@ -65,6 +65,51 @@ def discover_matches(
                 }
     return found
 
+def _validate_homography_for_video(calib_path: Path, video_path: Path) -> tuple[bool, str]:
+    """Homografi JSON dosyasının girdi videosunun kare sayısı ve çözünürlüğüyle uyumlu olup olmadığını doğrular."""
+    if not calib_path.is_file():
+        return False, "Kalibrasyon dosyası bulunamadı."
+    try:
+        with open(calib_path, "r", encoding="utf-8") as f:
+            calib = json.load(f)
+    except Exception as exc:
+        return False, f"Homografi JSON okunamadı: {exc}"
+
+    ref_frame = calib.get("reference_frame")
+    try:
+        import cv2  # Lazy import: bulut demo modunda OpenCV olmadan çalışmayı bozmaz
+    except Exception:
+        return True, ""
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return False, "Video özellikleri homografi doğrulaması için okunamadı."
+    try:
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    finally:
+        cap.release()
+
+    if isinstance(ref_frame, (int, float)) and total_frames > 0:
+        ref_int = int(ref_frame)
+        if ref_int < 1 or ref_int > total_frames:
+            return (
+                False,
+                f"Homografi referans karesi ({ref_int}) video uzunluğunu ({total_frames} kare) aştığı için 2D saha analizi güvenli şekilde atlandı.",
+            )
+
+    calib_w = calib.get("frame_width") or calib.get("width")
+    calib_h = calib.get("frame_height") or calib.get("height")
+    if calib_w and calib_h and width > 0 and height > 0:
+        if int(calib_w) != width or int(calib_h) != height:
+            return (
+                False,
+                f"Homografi çözünürlüğü ({int(calib_w)}x{int(calib_h)}) video çözünürlüğüyle ({width}x{height}) uyuşmadığı için 2D saha analizi atlandı.",
+            )
+
+    return True, ""
+
 def _find_ffmpeg() -> str | None:
     exe = shutil.which("ffmpeg")
     if exe:
@@ -169,6 +214,7 @@ def run_match_pipeline(
     clips_dir.mkdir(parents=True, exist_ok=True)
 
     calib_path = out_dir / "homography.json"
+    calib_skip_reason = "Kalibrasyon seçilmediği için atlandı (isteğe bağlı)."
     if calib_source:
         calib_src_p = Path(calib_source)
         if not calib_src_p.is_absolute():
@@ -177,6 +223,13 @@ def run_match_pipeline(
             shutil.copy2(calib_src_p, calib_path)
     elif not run_pitch_analytics and calib_path.is_file():
         calib_path.unlink()
+
+    if calib_path.is_file():
+        calib_ok, calib_err = _validate_homography_for_video(calib_path, src_video)
+        if not calib_ok:
+            calib_path.unlink()
+            run_pitch_analytics = False
+            calib_skip_reason = calib_err
 
     # Standart çıktı dosya yolları (app.py ile birebir uyumlu)
     tracked_video = vid_dir / "test_match_tracked.mp4"
@@ -322,7 +375,7 @@ def run_match_pipeline(
                 script=script_rel,
                 status="skipped",
                 duration_s=0.0,
-                message="Kalibrasyon seçilmediği için atlandı (isteğe bağlı).",
+                message=calib_skip_reason,
             )
             results.append(step_res)
             if progress_callback:
