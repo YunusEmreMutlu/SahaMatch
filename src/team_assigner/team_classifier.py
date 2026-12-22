@@ -97,8 +97,8 @@ class TeamClassifier:
         self.cluster_limits = {}
         if self.references:
             # İsteğe bağlı, bu videodan kullanıcı tarafından seçilen referanslar.
-            samples= [feature for feature in features
-                      if self.reference_role(feature) in TEAM_NAMES]
+            samples = [feature for feature in features
+                       if self.reference_role(feature) in TEAM_NAMES]
             for label in TEAM_NAMES:
                 samples.extend(self.references.get(label, []))
             if len(samples) < 4:
@@ -113,43 +113,77 @@ class TeamClassifier:
                           for ref in self.references[label]])
                  for label in TEAM_NAMES] for center in centers
             ])
-            selected = [0,1] if costs [0,0] + costs[1,1] <= costs[1,0] + costs[0,1] else [1,0]
+            selected = [0, 1] if costs[0, 0] + costs[1, 1] <= costs[1, 0] + costs[0, 1] else [1, 0]
         else:
-            #Renk sayısını baştan ikiye zorlama: kaleci, hakem ve diğer kişiler
-            # Farklı kümeler oluşturabilir. Süre ağırlığı aynı kişinin parçalanan
-            # takiplerini yalnızca ID sayısına göre saymaktan kaçınır.
+            # Renk sayısını baştan ikiye zorlama: kaleci, hakem ve diğer kişiler
+            # farklı kümeler oluşturabilir. Ancak k>2 geçersiz kalırsa tüm videoyu
+            # Unknown yapmak yerine geçerli k=2 adayına düş.
             if len(features) < 4:
                 return False
             data = np.array(features)
             weights = np.array(weights, dtype=float)
             unique_count = len(np.unique(data, axis=0))
-            max_k = min(5, unique_count, len(data)- 1)
+            max_k = min(5, unique_count, len(data) - 1)
             best_score = -np.inf
             model = None
-            for k in range(2,max_k+1):
+            selected = None
+            k2_fallback = None
+
+            for k in range(2, max_k + 1):
                 candidate = KMeans(n_clusters=k, n_init=10, random_state=42)
-                candidate.fit(data,sample_weight=weights)
+                candidate.fit(data, sample_weight=weights)
                 if len(np.unique(candidate.labels_)) != k:
                     continue
-                score = silhouette_score(data,candidate.labels_,
-                                             sample_size=min(1500, len(data)),
-                                             random_state=42) - .04 * (k -2)
+                raw_sil = silhouette_score(
+                    data,
+                    candidate.labels_,
+                    sample_size=min(1500, len(data)),
+                    random_state=42,
+                )
+                score = raw_sil - .04 * (k - 2)
+                counts = np.bincount(candidate.labels_, minlength=k)
+                support = np.bincount(candidate.labels_, weights=weights, minlength=k)
+                cand_selected = list(np.argsort(-support, kind="stable")[:2])
+                a, b = cand_selected
+                other = [i for i in range(k) if i not in cand_selected]
+                center_dist = float(np.linalg.norm(
+                    candidate.cluster_centers_[a] - candidate.cluster_centers_[b]
+                ))
+
+                if k == 2:
+                    k2_fallback = (raw_sil, candidate, cand_selected, counts, support, center_dist)
+
+                # İki baskın takım koşulunu döngü içinde doğrula
+                if counts[a] < 2 or counts[b] < 2 or support[b] < .20 * support[a]:
+                    continue
+                if other and max(support[i] for i in other) >= .75 * support[b]:
+                    continue
+                if center_dist < .16:
+                    continue
+
                 if score > best_score:
-                    best_score, model = score, candidate
-            if model is None or best_score < .15:
+                    best_score, model, selected = score, candidate, cand_selected
+
+            if model is None or best_score < .10:
+                if k2_fallback is not None:
+                    raw_sil, cand, cand_sel, counts, support, center_dist = k2_fallback
+                    a, b = cand_sel
+                    if (
+                        raw_sil >= .06
+                        and counts[a] >= 2
+                        and counts[b] >= 2
+                        and support[b] >= .18 * support[a]
+                        and center_dist >= .15
+                    ):
+                        model, selected, best_score = cand, cand_sel, raw_sil
+
+            if model is None or selected is None:
                 return False
-            counts = np.bincount(model.labels_, minlength=model.n_clusters)
-            support = np.bincount(model.labels_, weights=weights, minlength=model.n_clusters)
-            selected = list(np.argsort(-support, kind="stable")[:2])
-            a,b = selected
-            other = [i for i in range(model.n_clusters) if i not in selected]
-            # İki baskın grup net değilse rastgele bir takıma atama yapma.
-            if counts[a] < 2 or counts[b] < 2 or support[b] < .25 * support[a]:
-                return False
-            if other and max(support[i] for i in other) >= .75 * support[b]:
-                return False
-            if np.linalg.norm(model.cluster_centers_[a] - model.cluster_centers_[b]) < .20:
-                return False
+
+            print(
+                f"Seçilen küme sayısı k={model.n_clusters}, skor={best_score:.3f}, "
+                f"merkez mesafesi={np.linalg.norm(model.cluster_centers_[selected[0]] - model.cluster_centers_[selected[1]]):.3f}"
+            )
 
         self.team_kmeans = model
         self.team_labels_map = {cluster: label for cluster, label in zip(selected, TEAM_NAMES)}
@@ -158,7 +192,7 @@ class TeamClassifier:
             distances = np.linalg.norm(members - model.cluster_centers_[cluster], axis=1)
             if len(distances):
                 self.cluster_limits[int(cluster)] = float(np.clip(
-                    np.quantile(distances, .90) + .18, .35, .83 ))
+                    np.quantile(distances, .90) + .18, .35, .83))
         return True
 
     def predict_feature(self, feature):

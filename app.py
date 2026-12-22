@@ -10,6 +10,12 @@ import plotly.graph_objects as go
 import streamlit as st
 import hmac
 
+from src.pipeline import (
+    check_pipeline_environment,
+    discover_matches,
+    run_match_pipeline,
+)
+
 from src.jersey_designer.designer import (
     COLLAR_STYLES,
     PATTERNS,
@@ -190,9 +196,12 @@ STATUS_LABELS_TR = {
 @st.cache_data(show_spinner=False)
 def load_csv(path_str: str) -> pd.DataFrame:
     path = Path(path_str)
-    if not path.is_file():
+    if not path.is_file() or path.stat().st_size == 0:
         return pd.DataFrame()
-    return pd.read_csv(path)
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
 
 @st.cache_data(show_spinner=False)
 def load_json(path_str: str) -> dict:
@@ -315,26 +324,98 @@ with st.sidebar:
     st.caption("Yapay Zeka Destekli Futbol Analizi & Overall Motoru")
 
     st.divider()
-    st.subheader("📤 Maç Videosu Yükle")
-    uploaded_video =st.file_uploader(
-        "Analiz edilecek maç kaydını seçin(.mp4, .mov, .avi)",
-        type=["mp4", "mov", "avi"],
-        help="12. Hafta uçtan uca entegrasyonda yüklenen videolar doğrudan analiz hattını tetikleyecektir.",
+    st.subheader("📂 Analiz Edilen Maç")
+    match_options = discover_matches()
+    match_labels = list(match_options.keys())
+    pending_match = st.session_state.pop("pending_match_label", None)
+    if pending_match and pending_match in match_labels:
+        st.session_state["active_match_label"] = pending_match
+    elif st.session_state.get("active_match_label") not in match_labels:
+        st.session_state["active_match_label"] = match_labels[0]
+
+    selected_match = st.selectbox(
+        "Görüntülenecek Maç",
+        options=match_labels,
+        key="active_match_label",
+        label_visibility="collapsed",
     )
+    default_out_dir = match_options[selected_match]["outputs_dir"]
+    default_vid_dir = match_options[selected_match]["videos_dir"]
+
+    st.divider()
+    st.subheader("📤 Yeni Maç Videosu Analiz Et")
+    uploaded_video = st.file_uploader(
+        "Analiz edilecek maç kaydını seçin (.mp4, .mov, .avi)",
+        type=["mp4", "mov", "avi"],
+    )
+
+    saved_upload_path = None
     if uploaded_video is not None:
         upload_dir = Path("data/raw_videos/uploads")
         upload_dir.mkdir(parents=True, exist_ok=True)
-        saved_path = upload_dir / uploaded_video.name
-        with open(saved_path, "wb") as out_f:
-            out_f.write(uploaded_video.getbuffer())
-        st.success(f"Kaydedildi: '{saved_path}'")
-        st.info(
-            "Video sisteme alındı. Aşağıdaki sekmelerde mevcut işlenmiş demo maçın analiz sonuçlarını inceleyebilir; 12.Hafta entegrasyonuyla tek tıkla canlı analiz başlatabileceksiniz."
-        )
+        saved_upload_path = upload_dir / uploaded_video.name
+        if not saved_upload_path.is_file() or saved_upload_path.stat().st_size != uploaded_video.size:
+            with open(saved_upload_path, "wb") as out_f:
+                out_f.write(uploaded_video.getbuffer())
+        st.success(f"Hazır: `{uploaded_video.name}`")
+
+        ai_ready, missing_pkgs = check_pipeline_environment()
+        if IS_DEMO_MODE or not ai_ready:
+            st.info(
+                "🔒 Canlı yapay zeka analiz hattı yalnızca yerel bilgisayar ortamında çalışır. "
+                + (f"(Eksik paketler: {', '.join(missing_pkgs)})" if missing_pkgs else "")
+            )
+        else:
+            custom_match_name = st.text_input(
+                "Maç Adı",
+                value=Path(uploaded_video.name).stem,
+                key="new_match_name_input",
+            )
+            use_default_calib = st.checkbox(
+                "Mevcut kamera homografisini kullan",
+                value=False,
+                help="Yeni video önceki maçla aynı sabit kamera açısından çekildiyse işaretleyin.",
+            )
+            if st.button("🚀 Canlı Analizi Başlat", type="primary", use_container_width=True):
+                prog_bar = st.progress(0.0)
+                with st.status("SahaMatch analiz hattı çalışıyor...", expanded=True) as status_box:
+                    def _ui_progress(i: int, n: int, title: str, state: str, msg: str):
+                        if state == "running":
+                            status_box.write(f"⏳ **{title}** — {msg}")
+                        elif state == "ok":
+                            prog_bar.progress(i / n)
+                            status_box.write(f"✅ **{title}** — {msg}")
+                        elif state == "skipped":
+                            prog_bar.progress(i / n)
+                            status_box.write(f"⏭️ **{title}** — {msg}")
+                        else:
+                            prog_bar.progress(i / n)
+                            status_box.write(f"⚠️ **{title}** — {msg}")
+
+                    report = run_match_pipeline(
+                        video_path=str(saved_upload_path),
+                        match_name=custom_match_name,
+                        run_pitch_analytics=use_default_calib,
+                        calib_source="data/outputs/homography.json" if use_default_calib else None,
+                        progress_callback=_ui_progress,
+                    )
+                    if report["success"]:
+                        status_box.update(
+                            label=f"Analiz tamamlandı ({report['total_duration_s']} sn)!",
+                            state="complete",
+                        )
+                    else:
+                        status_box.update(label="Analiz kritik bir adımda durdu.", state="error")
+
+                if report["success"]:
+                    st.cache_data.clear()
+                    st.session_state["pending_match_label"] = f"Maç: {report['match_slug']}"
+                    st.rerun()
+
     st.divider()
-    st.subheader("📁 Veri Kaynağı Ayarları")
-    outputs_dir = st.text_input("Çıktı Klasörü", value="data/outputs")
-    videos_dir = st.text_input("İşlenmiş Video Klasörü", value="data/processed_videos")
+    with st.expander("📁 Veri Kaynağı Ayarları"):
+        outputs_dir = st.text_input("Çıktı Klasörü", value=default_out_dir, key=f"out_{selected_match}")
+        videos_dir = st.text_input("İşlenmiş Video Klasörü", value=default_vid_dir, key=f"vid_{selected_match}")
 
     if st.button("🔄 Verileri Yenile", use_container_width=True):
         st.cache_data.clear()
@@ -441,10 +522,18 @@ with tab_match:
 
     with col_vid:
         st.subheader("🎥 İşlenmiş Maç Videoları")
+        main_vid = vid_base / "test_match_analytics_web.mp4"
+        if not main_vid.is_file():
+            main_vid = vid_base / "test_match_analytics.mp4"
+
+        radar_vid = vid_base / "test_match_radar_web.mp4"
+        if not radar_vid.is_file():
+            radar_vid = vid_base / "test_match_radar.mp4"
+
         video_options = {
-            "Ana Analiz Videosu (Takip + Takım + Top Kontrolü)": str(vid_base / "test_match_analytics_web.mp4"),
+            "Ana Analiz Videosu (Takip + Takım + Top Kontrolü)": str(main_vid),
             "Otomatik Maç Özeti (Birleşik Özet Video)": str(vid_base / "match_highlights.mp4"),
-            "2D Taktik Radar Prototipi": str(vid_base / "test_match_radar_web.mp4"),
+            "2D Taktik Radar Prototipi": str(radar_vid),
         }
         if uploaded_video is not None:
             video_options[f"Yüklenen Ham Video ({uploaded_video.name})"] = str(

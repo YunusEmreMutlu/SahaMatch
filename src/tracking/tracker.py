@@ -3,6 +3,7 @@ from collections import deque
 import cv2
 import numpy as np
 import pandas as pd
+import argparse
 
 from ultralytics import YOLO
 
@@ -423,12 +424,17 @@ class MatchTracker:
         print(f"Tamamlandı!\nVideo: {output_video_path}\nVeri: {output_csv_path} ({len(df)} kayıt)")
 
 if __name__ == "__main__":
-    INPUT_VIDEO ="data/raw_videos/test_match.mp4"
-    OUTPUT_VIDEO ="data/processed_videos/test_match_tracked.mp4"
-    OUTPUT_CSV ="data/outputs/tracking_data.csv"
+    parser = argparse.ArgumentParser(description="SahaMatch YOLO + ByteTrack Takip Modülü")
+    parser.add_argument("--video", default="data/raw_videos/test_match.mp4")
+    parser.add_argument("--output-video", default="data/processed_videos/test_match_tracked.mp4")
+    parser.add_argument("--output-csv", default="data/outputs/tracking_data.csv")
+    args = parser.parse_args()
 
-    tracker = MatchTracker(model_path="yolo11s.pt",)
+    INPUT_VIDEO = args.video
+    OUTPUT_VIDEO = args.output_video
+    OUTPUT_CSV = args.output_csv
+
+    tracker = MatchTracker(model_path="yolo11s.pt")
     tracker.process_video(INPUT_VIDEO, OUTPUT_VIDEO, OUTPUT_CSV)
-
 
 

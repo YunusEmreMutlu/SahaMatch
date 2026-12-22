@@ -34,3 +34,5 @@ data/processed_videos/*
 !data/processed_videos/match_highlights.mp4
 !data/processed_videos/highlights/
 !data/processed_videos/highlights/*.mp4
+
+data/matches/
